@@ -141,4 +141,345 @@
             <thead>
               <tr class="bg-[#0f389c] text-white text-xs sm:text-sm font-bold">
                 <th class="py-3.5 px-4">Level</th>
-                <th class="py-3
+                <th class="py-3.5 px-4">Min Sales (ACA)</th>
+                <th class="py-3.5 px-4">Bonus Amount</th>
+              </tr>
+            </thead>
+            <tbody id="slabTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm text-slate-700">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Card: Recorded Sales History & Total Earned Bonus (ACA) -->
+    <div class="bg-white rounded-2xl p-6 card-shadow border border-slate-200/80">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">📅</span>
+          <h2 class="text-lg sm:text-xl font-extrabold text-[#0f296e]">
+            Recorded Sales History & Total Earned Bonus ( ACA )
+          </h2>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button
+            id="clearAllBtn"
+            type="button"
+            class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+          >
+            Clear All
+          </button>
+          <button
+            id="backupCsvBtn"
+            type="button"
+            class="bg-[#1d70d8] hover:bg-[#155ab2] text-white font-bold text-xs sm:text-sm px-4 py-2 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <span>💾</span> Backup CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse min-w-[680px]">
+          <thead>
+            <tr class="bg-[#eff6ff] text-[#0f296e] text-xs sm:text-sm font-extrabold border-b border-blue-200">
+              <th class="py-3.5 px-4">Date</th>
+              <th class="py-3.5 px-4">Day</th>
+              <th class="py-3.5 px-4">Campaign</th>
+              <th class="py-3.5 px-4">Gross Sales</th>
+              <th class="py-3.5 px-4">Level (Gross)</th>
+              <th class="py-3.5 px-4">Earned Bonus</th>
+              <th class="py-3.5 px-4 text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm text-slate-700">
+            <!-- Populated dynamically via JS -->
+          </tbody>
+          <tfoot>
+            <tr class="bg-[#0f389c] text-white font-extrabold text-xs sm:text-sm">
+              <td colspan="3" class="py-3.5 px-4">TOTAL ACCUMULATED</td>
+              <td id="totalGrossCell" class="py-3.5 px-4">0</td>
+              <td class="py-3.5 px-4">-</td>
+              <td id="totalGrossBonusCell" class="py-3.5 px-4">Rs. 0</td>
+              <td class="py-3.5 px-4"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // Updated ACA Incentive Slabs (Level 0 to Level 10)
+    const ACA_SLABS = [
+      { level: 'Level 0',  short: 'L0',  minSales: 900,  bonus: 1000 },
+      { level: 'Level 1',  short: 'L1',  minSales: 1000, bonus: 2000 },
+      { level: 'Level 2',  short: 'L2',  minSales: 1100, bonus: 4000 },
+      { level: 'Level 3',  short: 'L3',  minSales: 1200, bonus: 5000 },
+      { level: 'Level 4',  short: 'L4',  minSales: 1300, bonus: 6000 },
+      { level: 'Level 5',  short: 'L5',  minSales: 1400, bonus: 7000 },
+      { level: 'Level 6',  short: 'L6',  minSales: 1500, bonus: 8000 },
+      { level: 'Level 7',  short: 'L7',  minSales: 1600, bonus: 9000 },
+      { level: 'Level 8',  short: 'L8',  minSales: 1700, bonus: 10000 },
+      { level: 'Level 9',  short: 'L9',  minSales: 1800, bonus: 11000 },
+      { level: 'Level 10', short: 'L10', minSales: 1900, bonus: 12000 }
+    ];
+
+    const MONTHLY_GOAL = 19800;
+    const STORAGE_KEY = 'aca_bonus_portal_gross_only_v1';
+
+    // DOM Elements
+    const saleDateInput = document.getElementById('saleDate');
+    const grossSalesInput = document.getElementById('grossSales');
+    const salesForm = document.getElementById('salesForm');
+
+    const previewGrossLabel = document.getElementById('previewGrossLabel');
+    const previewGrossAmount = document.getElementById('previewGrossAmount');
+
+    const slabTableBody = document.getElementById('slabTableBody');
+    const historyTableBody = document.getElementById('historyTableBody');
+
+    const monthlyProgressText = document.getElementById('monthlyProgressText');
+    const monthlyProgressBar = document.getElementById('monthlyProgressBar');
+
+    const totalGrossCell = document.getElementById('totalGrossCell');
+    const totalGrossBonusCell = document.getElementById('totalGrossBonusCell');
+
+    const backupCsvBtn = document.getElementById('backupCsvBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+
+    // Set Default Date to Today
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    saleDateInput.value = `${yyyy}-${mm}-${dd}`;
+
+    // Calculate Slab for Gross Sales
+    function calculateSlab(salesCount) {
+      const count = Number(salesCount) || 0;
+      let matched = null;
+      for (let i = 0; i < ACA_SLABS.length; i++) {
+        if (count >= ACA_SLABS[i].minSales) {
+          matched = ACA_SLABS[i];
+        } else {
+          break;
+        }
+      }
+      if (!matched) {
+        return { level: 'Below L0', short: 'BELOW L0', bonus: 0, minSales: 0 };
+      }
+      return matched;
+    }
+
+    // Format Currency
+    function formatRs(amount) {
+      return 'Rs. ' + Number(amount).toLocaleString('en-US');
+    }
+
+    // Render Right-Side Slab Table
+    function renderSlabTable(activeMinSales = null) {
+      slabTableBody.innerHTML = ACA_SLABS.map((slab) => {
+        const isActive = activeMinSales === slab.minSales;
+        return `
+          <tr class="hover:bg-slate-50 transition-colors ${isActive ? 'slab-row-active text-[#0f296e]' : ''}">
+            <td class="py-3 px-4 font-bold text-slate-800">${slab.level}</td>
+            <td class="py-3 px-4 font-semibold">${slab.minSales.toLocaleString('en-US')}</td>
+            <td class="py-3 px-4 font-bold text-slate-900">${formatRs(slab.bonus)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Update Live Preview Box on Input
+    function updateLivePreview() {
+      const grossVal = grossSalesInput.value !== '' ? Number(grossSalesInput.value) : 0;
+      const grossSlab = calculateSlab(grossVal);
+
+      previewGrossLabel.textContent = `GROSS: ${grossSlab.short}`;
+      previewGrossAmount.textContent = formatRs(grossSlab.bonus);
+
+      renderSlabTable(grossSlab.bonus > 0 ? grossSlab.minSales : null);
+    }
+
+    grossSalesInput.addEventListener('input', updateLivePreview);
+
+    // Load & Save Records in LocalStorage
+    function getRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveRecords(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    // Get Day Name from YYYY-MM-DD
+    function getDayName(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      return dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+    }
+
+    // Format Date DD/MM/YYYY
+    function formatDisplayDate(dateStr) {
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    // Render History Table & Totals
+    function renderHistory() {
+      const records = getRecords();
+
+      let totalGross = 0;
+      let totalGrossBonus = 0;
+
+      if (records.length === 0) {
+        historyTableBody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-8 px-4 text-center text-slate-400 font-medium">
+              No records added yet for ACA.
+            </td>
+          </tr>
+        `;
+      } else {
+        records.sort((a, b) => b.date.localeCompare(a.date));
+
+        historyTableBody.innerHTML = records.map((rec) => {
+          const grossSlab = calculateSlab(rec.grossSales);
+
+          totalGross += Number(rec.grossSales);
+          totalGrossBonus += grossSlab.bonus;
+
+          return `
+            <tr class="hover:bg-slate-50 transition-colors">
+              <td class="py-3.5 px-4 font-bold text-slate-800">${formatDisplayDate(rec.date)}</td>
+              <td class="py-3.5 px-4 font-medium text-slate-600">${getDayName(rec.date)}</td>
+              <td class="py-3.5 px-4">
+                <span class="bg-blue-100 text-[#0f389c] text-xs font-extrabold px-2.5 py-1 rounded-md">ACA</span>
+              </td>
+              <td class="py-3.5 px-4 font-bold text-slate-800">${Number(rec.grossSales).toLocaleString('en-US')}</td>
+              <td class="py-3.5 px-4 font-bold text-sky-700">${grossSlab.level}</td>
+              <td class="py-3.5 px-4 font-bold text-emerald-700">${formatRs(grossSlab.bonus)}</td>
+              <td class="py-3.5 px-4 text-center">
+                <button
+                  onclick="deleteRecord('${rec.id}')"
+                  class="bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs px-3 py-1.5 rounded-lg border border-rose-200 transition-colors cursor-pointer"
+                >
+                  Delete
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Update Footer Totals
+      totalGrossCell.textContent = totalGross.toLocaleString('en-US');
+      totalGrossBonusCell.textContent = formatRs(totalGrossBonus);
+
+      // Update Monthly Goal Progress (Gross)
+      const pct = Math.min(100, Math.round((totalGross / MONTHLY_GOAL) * 100));
+      monthlyProgressText.textContent = `${pct}% (${totalGross.toLocaleString('en-US')} / ${MONTHLY_GOAL.toLocaleString('en-US')})`;
+      monthlyProgressBar.style.width = `${pct}%`;
+    }
+
+    // Save Form Submission
+    salesForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const date = saleDateInput.value;
+      const grossSales = Number(grossSalesInput.value);
+
+      if (!date || isNaN(grossSales)) return;
+
+      const records = getRecords();
+      const existingIndex = records.findIndex((r) => r.date === date);
+      const newEntry = {
+        id: existingIndex !== -1 ? records[existingIndex].id : Date.now().toString(),
+        date,
+        campaign: 'ACA',
+        grossSales
+      };
+
+      if (existingIndex !== -1) {
+        records[existingIndex] = newEntry;
+      } else {
+        records.push(newEntry);
+      }
+
+      saveRecords(records);
+      renderHistory();
+
+      grossSalesInput.value = '';
+      updateLivePreview();
+    });
+
+    // Delete Single Record
+    window.deleteRecord = function (id) {
+      const updated = getRecords().filter((r) => r.id !== id);
+      saveRecords(updated);
+      renderHistory();
+    };
+
+    // Clear All Records
+    clearAllBtn.addEventListener('click', () => {
+      if (getRecords().length === 0) return;
+      if (confirm('Are you sure you want to delete all ACA sales records?')) {
+        saveRecords([]);
+        renderHistory();
+      }
+    });
+
+    // Export Backup CSV
+    backupCsvBtn.addEventListener('click', () => {
+      const records = getRecords();
+      if (records.length === 0) {
+        alert('No ACA records available to export.');
+        return;
+      }
+
+      const headers = [
+        'Date',
+        'Day',
+        'Campaign',
+        'Gross Sales',
+        'Level',
+        'Bonus Amount (Rs)'
+      ];
+
+      const rows = records.map((rec) => {
+        const grossSlab = calculateSlab(rec.grossSales);
+        return [
+          formatDisplayDate(rec.date),
+          getDayName(rec.date),
+          'ACA',
+          rec.grossSales,
+          grossSlab.level,
+          grossSlab.bonus
+        ].join(',');
+      });
+
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `ACA_Gross_Sales_Bonus_Backup_${yyyy}-${mm}-${dd}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+
+    // Initial Render
+    renderSlabTable();
+    renderHistory();
+  </script>
+</body>
+</html>
